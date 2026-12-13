@@ -1,4 +1,4 @@
-# Aplicación web de ejemplo JWT — PHP 8.5 + Apache
+# Aplicación web de ejemplo JWT — PHP 8.6 + Apache
 FROM php:8.6-apache
 
 # Servir desde public/ (el resto del código queda fuera del document root)

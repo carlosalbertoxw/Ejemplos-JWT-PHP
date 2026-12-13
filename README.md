@@ -234,7 +234,7 @@ documente exactamente las rutas declaradas, y en la web el flujo
 php tests/run.php
 
 # O con Docker, sin instalar PHP
-docker run --rm -v "$PWD:/app" -w /app php:8.5-cli php tests/run.php
+docker run --rm -v "$PWD:/app" -w /app php:8.6-cli php tests/run.php
 ```
 
 En CI (`.github/workflows/tests.yml`) corren además el análisis estático
@@ -265,7 +265,7 @@ archivo `.env` en la raíz si existe. Destacan:
 
 ## Ejecución sin Docker (opcional)
 
-Con PHP 8.3+ instalado (las imágenes usan 8.5), en dos terminales:
+Con PHP 8.3+ instalado (las imágenes usan 8.6), en dos terminales:
 
 ```bash
 # Terminal 1 — API en el puerto 8000
