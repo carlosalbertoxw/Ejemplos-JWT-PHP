@@ -16,10 +16,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Instalar PHP 8.5
+      - name: Instalar PHP 8.6
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           tools: phpstan:2.3, php-cs-fixer:3
 
       - name: Verificar sintaxis de todos los archivos PHP
