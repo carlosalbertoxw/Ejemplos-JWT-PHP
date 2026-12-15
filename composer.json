@@ -1,0 +1,19 @@
+{
+    "name": "carlosalbertoxw/ejemplos-jwt-php",
+    "description": "Herramientas de desarrollo del ejemplo JWT en PHP puro. La aplicación no usa Composer: aquí solo están PHPStan y php-cs-fixer, para que Dependabot los mantenga al día.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.3"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "phpstan/phpstan": "^2.4"
+    },
+    "config": {
+        "platform": {
+            "php": "8.3.0"
+        },
+        "sort-packages": true
+    }
+}

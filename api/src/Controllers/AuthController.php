@@ -48,24 +48,30 @@ final class AuthController
         //    atacante rote de IP;
         //  - por IP: frena el "password spraying" (probar una contraseña
         //    contra muchas cuentas desde el mismo origen).
+        // Cada intento se reserva antes de verificar la contraseña (ver
+        // RateLimiter): si fallan, las reservas quedan como fallos.
         $accountKey = 'login:user:' . strtolower($username);
         $ipKey = 'login:ip:' . $request->ip;
-        foreach ([[$this->accountLimiter, $accountKey], [$this->ipLimiter, $ipKey]] as [$limiter, $key]) {
-            if ($limiter->tooManyAttempts($key)) {
-                return $this->tooManyAttempts($limiter, $key);
-            }
+        $accountAttempt = $this->accountLimiter->tryAcquire($accountKey);
+        if ($accountAttempt === null) {
+            return $this->tooManyAttempts($this->accountLimiter, $accountKey);
+        }
+        $ipAttempt = $this->ipLimiter->tryAcquire($ipKey);
+        if ($ipAttempt === null) {
+            $this->accountLimiter->release($accountAttempt);
+            return $this->tooManyAttempts($this->ipLimiter, $ipKey);
         }
 
         $tokens = $this->auth->login($username, $password);
         if ($tokens === null) {
-            $this->accountLimiter->recordFailure($accountKey);
-            $this->ipLimiter->recordFailure($ipKey);
             return Response::error('Credenciales inválidas', 401);
         }
 
-        // Solo se limpia el contador de la cuenta: si se limpiara el de la IP,
-        // un atacante con una cuenta propia podría reiniciarlo a voluntad.
+        // Login correcto: se borra el contador de la cuenta, pero de la IP solo
+        // se devuelve este intento. Si se borrara todo el de la IP, un atacante
+        // con una cuenta propia podría reiniciarlo a voluntad.
         $this->accountLimiter->clear($accountKey);
+        $this->ipLimiter->release($ipAttempt);
         return Response::json($tokens);
     }
 
@@ -79,19 +85,21 @@ final class AuthController
 
         // Aquí el límite es por IP (con el umbral holgado): impide adivinar
         // refresh tokens por fuerza bruta sin depender de conocer al usuario.
-        // No se limpia tras un éxito: si no, un atacante con un token propio
-        // podría intercalar canjes válidos para reiniciar el contador.
+        // Un canje correcto solo devuelve su propio intento: si borrara el
+        // contador, un atacante con un token propio podría intercalar canjes
+        // válidos para reiniciarlo.
         $key = 'refresh:ip:' . $request->ip;
-        if ($this->ipLimiter->tooManyAttempts($key)) {
+        $attempt = $this->ipLimiter->tryAcquire($key);
+        if ($attempt === null) {
             return $this->tooManyAttempts($this->ipLimiter, $key);
         }
 
         $tokens = $this->auth->refresh($refreshToken);
         if ($tokens === null) {
-            $this->ipLimiter->recordFailure($key);
             return Response::error('Refresh token inválido, expirado o revocado', 401);
         }
 
+        $this->ipLimiter->release($attempt);
         return Response::json($tokens);
     }
 

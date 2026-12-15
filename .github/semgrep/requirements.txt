@@ -1,0 +1,2 @@
+# Semgrep para el job "semgrep" de la CI (Dependabot lo actualiza: ecosistema pip).
+semgrep==1.189.0

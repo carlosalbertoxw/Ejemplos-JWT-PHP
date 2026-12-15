@@ -117,13 +117,27 @@ final class AuthServiceTest extends TestCase
         $this->auth->logout($phone['refresh_token']);
 
         $this->assertSame(1, (int) $this->refreshTokens->find($phone['refresh_token'])['revoked']);
+
+        // Reusar el token cerrado con logout falla, pero no se trata como robo:
+        // no es un token rotado, así que la otra sesión sigue activa.
+        $this->assertNull($this->auth->refresh($phone['refresh_token']));
         $this->assertNotNull(
             $this->auth->refresh($laptop['refresh_token']),
-            'La otra sesión debe seguir activa tras el logout',
+            'La otra sesión debe seguir activa tras el logout y el reuso del token cerrado',
         );
+    }
 
-        // Reusar el token ya cerrado se trata como robo: revoca todo.
-        $this->assertNull($this->auth->refresh($phone['refresh_token']));
+    public function testUnTokenRotadoNoSeLimpiaPasandoloPorElLogout(): void
+    {
+        $first = $this->auth->login('user', 'User123!');
+        $second = $this->auth->refresh($first['refresh_token']);
+
+        // El logout de un token ya rotado no cambia su motivo de revocación…
+        $this->auth->logout($first['refresh_token']);
+
+        // …así que reusarlo sigue revocando toda la familia.
+        $this->assertNull($this->auth->refresh($first['refresh_token']));
+        $this->assertNull($this->auth->refresh($second['refresh_token']));
     }
 
     public function testElCanjeEsAtomicoSoloUnoDeDosUsosGana(): void

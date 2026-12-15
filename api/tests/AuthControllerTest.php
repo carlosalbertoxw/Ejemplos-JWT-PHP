@@ -66,6 +66,29 @@ final class AuthControllerTest extends TestCase
         $this->assertSame(200, $this->login('user', 'User123!', '10.0.0.2')->status());
     }
 
+    public function testUnLoginCorrectoNoGastaIntentosDeLaIp(): void
+    {
+        // Más logins correctos que el límite de la IP: ninguno cuenta como fallo.
+        for ($i = 0; $i <= self::IP_MAX; $i++) {
+            $this->assertSame(200, $this->login('user', 'User123!', '10.0.0.1')->status());
+        }
+
+        $this->assertSame(401, $this->login('user', 'mala', '10.0.0.1')->status());
+    }
+
+    public function testReusarUnTokenCerradoConLogoutNoCierraLasDemasSesiones(): void
+    {
+        $phone = $this->login('user', 'User123!', '10.0.0.1')->data();
+        $laptop = $this->login('user', 'User123!', '10.0.0.2')->data();
+
+        $this->controller->logout($this->request(['refresh_token' => $phone['refresh_token']]));
+        $reuse = $this->controller->refresh($this->request(['refresh_token' => $phone['refresh_token']]));
+        $other = $this->controller->refresh($this->request(['refresh_token' => $laptop['refresh_token']]));
+
+        $this->assertSame(401, $reuse->status());
+        $this->assertSame(200, $other->status(), 'La sesión del otro dispositivo debe seguir activa');
+    }
+
     public function testElLogoutNoRequiereAccessToken(): void
     {
         $tokens = $this->login('user', 'User123!', '10.0.0.1')->data();

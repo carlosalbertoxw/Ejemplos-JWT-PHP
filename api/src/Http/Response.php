@@ -60,6 +60,26 @@ final class Response
     }
 
     /**
+     * Encabezados que se envían con la respuesta: los de seguridad, comunes
+     * a toda la API, más los propios de esta respuesta (p. ej. Retry-After).
+     *
+     * @return array<string, string>
+     */
+    public function headers(): array
+    {
+        return [
+            'Content-Type' => 'application/json; charset=utf-8',
+            // Las respuestas de login y refresh llevan tokens: ni el navegador
+            // ni un proxy deben guardarlas (RFC 6749, sección 5.1). Como toda
+            // la API es dinámica, se aplica a todas las respuestas.
+            'Cache-Control' => 'no-store',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'DENY',
+            'Referrer-Policy' => 'no-referrer',
+        ] + $this->headers;
+    }
+
+    /**
      * Emite la respuesta al cliente y termina el proceso. El cuerpo se
      * serializa ANTES de enviar encabezados: si falla, el front controller
      * todavía puede responder un 500.
@@ -69,14 +89,7 @@ final class Response
         $body = $this->body();
 
         http_response_code($this->status);
-        header('Content-Type: application/json; charset=utf-8');
-
-        // Cabeceras de seguridad para toda respuesta de la API.
-        header('X-Content-Type-Options: nosniff');
-        header('X-Frame-Options: DENY');
-        header('Referrer-Policy: no-referrer');
-
-        foreach ($this->headers as $name => $value) {
+        foreach ($this->headers() as $name => $value) {
             header($name . ': ' . $value);
         }
 

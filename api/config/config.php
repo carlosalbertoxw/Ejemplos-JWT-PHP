@@ -14,8 +14,6 @@ $dataDir = getenv('DATA_DIR') ?: __DIR__ . '/../data';
 $environment = getenv('APP_ENV') ?: 'development';
 
 return [
-    'environment' => $environment,
-
     // Clave secreta para firmar los JWT (HS256). Nunca se versiona: en
     // producción llega por JWT_SECRET; en desarrollo se genera sola.
     'jwt_secret' => JwtSecret::resolve(getenv('JWT_SECRET'), $environment, $dataDir . '/jwt-secret'),

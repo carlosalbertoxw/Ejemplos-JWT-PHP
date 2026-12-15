@@ -16,6 +16,13 @@ use Api\Core\JwtService;
  */
 final class Router
 {
+    /**
+     * Mismo mensaje para un token ausente o inválido: el motivo exacto
+     * (firma, expiración, emisor...) solo va al log del servidor, para no dar
+     * pistas a quien intenta fabricar o reutilizar tokens.
+     */
+    private const UNAUTHORIZED = 'Falta el access token o es inválido';
+
     /** @var list<array{method: string, path: string, handler: callable, access: Access, role: ?string}> */
     private array $routes = [];
 
@@ -85,13 +92,14 @@ final class Router
     private function authenticate(Request $request): array|Response
     {
         if ($request->bearerToken === null) {
-            return Response::error('Falta el encabezado Authorization: Bearer', 401);
+            return Response::error(self::UNAUTHORIZED, 401);
         }
 
         try {
             return $this->jwt->verify($request->bearerToken);
         } catch (JwtException $e) {
-            return Response::error('Token inválido: ' . $e->getMessage(), 401);
+            error_log('Access token rechazado: ' . $e->getMessage());
+            return Response::error(self::UNAUTHORIZED, 401);
         }
     }
 }

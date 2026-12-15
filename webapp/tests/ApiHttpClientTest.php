@@ -88,6 +88,35 @@ final class ApiHttpClientTest extends TestCase
         $this->assertFalse($this->tokens->isLoggedIn());
     }
 
+    public function testSiLaApiNoRespondeAlRenovarSeConservaLaSesion(): void
+    {
+        $transport = new FakeTransport([
+            new ApiResponse(401, ['error' => 'expirado']),
+            new ApiResponse(0, ['error' => 'No se pudo contactar la API: timeout']),
+        ]);
+        $client = new ApiHttpClient('http://api', $this->tokens, $transport);
+
+        $response = $client->authenticatedRequest('GET', '/api/products');
+
+        $this->assertSame(503, $response->status, 'No debe parecer un 401: la página llevaría al login');
+        $this->assertTrue($this->tokens->isLoggedIn(), 'Un fallo pasajero no cierra la sesión');
+        $this->assertSame('r1', $this->tokens->refreshToken());
+    }
+
+    public function testUn429AlRenovarSeConservaLaSesion(): void
+    {
+        $transport = new FakeTransport([
+            new ApiResponse(401, ['error' => 'expirado']),
+            new ApiResponse(429, ['error' => 'Demasiados intentos']),
+        ]);
+        $client = new ApiHttpClient('http://api', $this->tokens, $transport);
+
+        $response = $client->authenticatedRequest('GET', '/api/products');
+
+        $this->assertSame(429, $response->status);
+        $this->assertTrue($this->tokens->isLoggedIn());
+    }
+
     public function testUnaRespuestaCorrectaNoDisparaElRefresh(): void
     {
         $transport = new FakeTransport([new ApiResponse(200, ['ok' => true])]);

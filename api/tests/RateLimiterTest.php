@@ -13,6 +13,7 @@ final class RateLimiterTest extends TestCase
 {
     private const MAX_ATTEMPTS = 3;
     private const WINDOW = 60;
+    private const KEY = 'login:user:admin';
 
     private RateLimiter $limiter;
     private RateLimitRepository $repository;
@@ -23,49 +24,52 @@ final class RateLimiterTest extends TestCase
         $this->limiter = new RateLimiter($this->repository, self::MAX_ATTEMPTS, self::WINDOW);
     }
 
-    public function testPermiteIntentosPorDebajoDelLimite(): void
-    {
-        $this->limiter->recordFailure('login:1.2.3.4:admin');
-        $this->limiter->recordFailure('login:1.2.3.4:admin');
-
-        $this->assertFalse($this->limiter->tooManyAttempts('login:1.2.3.4:admin'));
-    }
-
-    public function testBloqueaAlAlcanzarElLimite(): void
+    public function testReservaIntentosHastaElLimiteYLuegoBloquea(): void
     {
         for ($i = 0; $i < self::MAX_ATTEMPTS; $i++) {
-            $this->limiter->recordFailure('login:1.2.3.4:admin');
+            $this->assertNotNull($this->limiter->tryAcquire(self::KEY), "El intento $i debe reservarse");
         }
 
-        $this->assertTrue($this->limiter->tooManyAttempts('login:1.2.3.4:admin'));
+        $this->assertNull($this->limiter->tryAcquire(self::KEY), 'Con el límite agotado no se reserva');
 
-        $retryAfter = $this->limiter->retryAfter('login:1.2.3.4:admin');
+        $retryAfter = $this->limiter->retryAfter(self::KEY);
         $this->assertTrue(
             $retryAfter > 0 && $retryAfter <= self::WINDOW,
             "Retry-After debe estar entre 1 y la ventana; fue $retryAfter",
         );
     }
 
+    public function testUnIntentoDevueltoNoCuentaComoFallo(): void
+    {
+        for ($i = 0; $i < self::MAX_ATTEMPTS; $i++) {
+            $attempt = $this->limiter->tryAcquire(self::KEY);
+            $this->assertNotNull($attempt);
+            $this->limiter->release((int) $attempt);
+        }
+
+        $this->assertNotNull($this->limiter->tryAcquire(self::KEY));
+    }
+
     public function testCadaClaveSeLimitaPorSeparado(): void
     {
         for ($i = 0; $i < self::MAX_ATTEMPTS; $i++) {
-            $this->limiter->recordFailure('login:1.2.3.4:admin');
+            $this->limiter->tryAcquire(self::KEY);
         }
 
         // Otro usuario (u otra IP) no queda bloqueado por los fallos ajenos.
-        $this->assertFalse($this->limiter->tooManyAttempts('login:1.2.3.4:user'));
-        $this->assertFalse($this->limiter->tooManyAttempts('login:5.6.7.8:admin'));
+        $this->assertNotNull($this->limiter->tryAcquire('login:user:user'));
+        $this->assertNotNull($this->limiter->tryAcquire('login:ip:5.6.7.8'));
     }
 
     public function testClearReiniciaElContador(): void
     {
         for ($i = 0; $i < self::MAX_ATTEMPTS; $i++) {
-            $this->limiter->recordFailure('login:1.2.3.4:admin');
+            $this->limiter->tryAcquire(self::KEY);
         }
 
-        $this->limiter->clear('login:1.2.3.4:admin');
+        $this->limiter->clear(self::KEY);
 
-        $this->assertFalse($this->limiter->tooManyAttempts('login:1.2.3.4:admin'));
+        $this->assertNotNull($this->limiter->tryAcquire(self::KEY));
     }
 
     public function testLosIntentosFueraDeLaVentanaNoCuentan(): void
@@ -73,9 +77,9 @@ final class RateLimiterTest extends TestCase
         // Intentos "viejos", insertados directamente fuera de la ventana.
         $old = time() - self::WINDOW - 10;
         for ($i = 0; $i < self::MAX_ATTEMPTS; $i++) {
-            $this->repository->add('login:1.2.3.4:admin', $old);
+            $this->repository->add(self::KEY, $old);
         }
 
-        $this->assertFalse($this->limiter->tooManyAttempts('login:1.2.3.4:admin'));
+        $this->assertNotNull($this->limiter->tryAcquire(self::KEY));
     }
 }

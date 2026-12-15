@@ -1,10 +1,10 @@
 <?php
 
 /**
- * Estilo de código (https://cs.symfony.com). Se ejecuta en CI con el phar
- * oficial, sin Composer, igual que PHPStan:
- *   php php-cs-fixer.phar check --diff     (verifica)
- *   php php-cs-fixer.phar fix              (corrige)
+ * Estilo de código (https://cs.symfony.com). Se instala con Composer solo
+ * como herramienta de desarrollo, igual que PHPStan (composer install):
+ *   vendor/bin/php-cs-fixer check --diff     (verifica)
+ *   vendor/bin/php-cs-fixer fix              (corrige)
  */
 
 $finder = (new PhpCsFixer\Finder())
