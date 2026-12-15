@@ -20,7 +20,7 @@ final class DatabaseTest extends TestCase
     {
         try {
             $first = (new Database($this->file))->pdo();
-            $this->assertSame(1, (int) $first->query('PRAGMA user_version')->fetchColumn());
+            $this->assertSame(2, (int) $first->query('PRAGMA user_version')->fetchColumn());
             $this->assertSame(2, (int) $first->query('SELECT COUNT(*) FROM users')->fetchColumn());
 
             // Una segunda conexión (otra petición) no repite la siembra.
@@ -50,10 +50,11 @@ final class DatabaseTest extends TestCase
 
             $pdo = (new Database($this->file))->pdo();
 
-            $this->assertSame(1, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
+            $this->assertSame(2, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
             $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
             $columns = array_column($pdo->query('PRAGMA table_info(refresh_tokens)')->fetchAll(), 'name');
             $this->assertFalse(in_array('created_at', $columns, true));
+            $this->assertTrue(in_array('revoked_reason', $columns, true), 'Falta la columna de la versión 2');
         } finally {
             $this->cleanUp();
         }

@@ -1,4 +1,10 @@
 # API de ejemplo JWT — PHP 8.6 + Apache
+
+# Swagger UI para /docs: se copian sus archivos de la imagen oficial en vez de
+# cargarlos desde un CDN. Así se sirven desde la propia API y Dependabot
+# propone las versiones nuevas como con cualquier imagen base.
+FROM swaggerapi/swagger-ui:v5.36.0 AS swagger-ui
+
 FROM php:8.6-apache
 
 # Servir desde public/ (el resto del código queda fuera del document root)
@@ -22,6 +28,8 @@ RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && a2enconf zz-security
 
 COPY . /var/www/html/
+COPY --from=swagger-ui /usr/share/nginx/html/swagger-ui.css /usr/share/nginx/html/swagger-ui-bundle.js \
+     /var/www/html/public/docs/
 
 # Carpeta de datos escribible para la base SQLite
 RUN mkdir -p /var/www/html/data && chown -R www-data:www-data /var/www/html/data

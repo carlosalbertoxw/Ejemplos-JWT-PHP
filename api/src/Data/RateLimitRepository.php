@@ -18,6 +18,40 @@ final class RateLimitRepository
         $stmt->execute([$key, $timestamp]);
     }
 
+    /**
+     * Registra un intento solo si la clave tiene menos de $max desde $since,
+     * y devuelve su id; si ya los agotó, devuelve null.
+     *
+     * BEGIN IMMEDIATE toma el bloqueo de escritura ANTES de contar: dos
+     * peticiones simultáneas no pueden ver el mismo conteo y pasar las dos.
+     * Con un conteo y un INSERT por separado, una ráfaga de logins en
+     * paralelo verificaría muchas más contraseñas que el límite.
+     */
+    public function reserve(string $key, int $since, int $max, int $timestamp): ?int
+    {
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if ($this->countSince($key, $since) >= $max) {
+                $this->pdo->exec('COMMIT');
+                return null;
+            }
+            $this->add($key, $timestamp);
+            $id = (int) $this->pdo->lastInsertId();
+            $this->pdo->exec('COMMIT');
+            return $id;
+        } catch (\Throwable $e) {
+            $this->pdo->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    /** Borra un intento concreto (uno reservado que terminó bien). */
+    public function delete(int $id): void
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM rate_limit_attempts WHERE id = ?');
+        $stmt->execute([$id]);
+    }
+
     /** Cantidad de intentos de la clave desde el instante dado. */
     public function countSince(string $key, int $since): int
     {

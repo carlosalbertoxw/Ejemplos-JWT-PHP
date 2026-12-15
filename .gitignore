@@ -9,5 +9,8 @@ api/data/
 .vscode/
 nbproject/
 
+# Herramientas de desarrollo instaladas con Composer (composer install)
+/vendor/
+
 # Caché de php-cs-fixer
 .php-cs-fixer.cache

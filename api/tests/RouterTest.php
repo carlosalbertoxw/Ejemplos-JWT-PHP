@@ -51,13 +51,16 @@ final class RouterTest extends TestCase
         $response = $this->router->dispatch($this->request('GET', '/secure'));
 
         $this->assertSame(401, $response->status());
+        $this->assertSame(['error' => 'Falta el access token o es inválido'], $response->data());
     }
 
-    public function testRutaProtegidaConTokenInvalidoResponde401(): void
+    public function testRutaProtegidaConTokenInvalidoResponde401SinDetallarElMotivo(): void
     {
         $response = $this->router->dispatch($this->request('GET', '/secure', 'token-basura'));
 
         $this->assertSame(401, $response->status());
+        // Mismo mensaje que sin token: el motivo exacto solo va al log.
+        $this->assertSame(['error' => 'Falta el access token o es inválido'], $response->data());
     }
 
     public function testRutaProtegidaConTokenValidoEntregaLosClaims(): void

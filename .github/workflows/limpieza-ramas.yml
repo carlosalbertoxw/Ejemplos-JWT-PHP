@@ -1,0 +1,37 @@
+name: Limpieza de ramas de Dependabot
+
+# El auto-merge de Dependabot fusiona con el token del workflow (GITHUB_TOKEN) y
+# GitHub no aplica el borrado automático de ramas a esas fusiones, así que algunas
+# ramas dependabot/* quedan sueltas. Este workflow las borra una vez al día, solo
+# si la rama sigue apuntando al último commit de un PR ya fusionado y no tiene un
+# PR abierto (Dependabot reutiliza nombres de rama).
+on:
+  schedule:
+    - cron: '30 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  limpiar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Borrar ramas de Dependabot ya fusionadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/branches?per_page=100" --paginate \
+            --jq '.[] | select(.name | startswith("dependabot/")) | "\(.name) \(.commit.sha)"' |
+          while read -r branch sha; do
+            merged="$(gh pr list --repo "$REPO" --state merged --head "$branch" --json headRefOid --jq '.[].headRefOid')"
+            open="$(gh pr list --repo "$REPO" --state open --head "$branch" --json number --jq 'length')"
+            if [ "$open" = "0" ] && grep -qx "$sha" <<<"$merged"; then
+              echo "Se borra $branch: su PR ya se fusionó"
+              gh api --method DELETE "repos/$REPO/git/refs/heads/$branch"
+            else
+              echo "Se conserva $branch"
+            fi
+          done

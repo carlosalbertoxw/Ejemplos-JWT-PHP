@@ -115,7 +115,7 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "description": "Refresh token inválido, expirado o revocado. Si el token ya fue rotado (posible robo), se revocan todas las sesiones del usuario.",
+            "description": "Refresh token inválido, expirado o revocado. Si el token ya fue rotado (posible robo), se revocan todas las sesiones del usuario; si se cerró con logout, solo se rechaza.",
             "content": {
               "application/json": {
                 "schema": {
@@ -138,7 +138,7 @@
           "Autenticación"
         ],
         "summary": "Cerrar sesión",
-        "description": "Revoca el refresh token enviado y cierra **solo esa sesión** (las de otros dispositivos siguen activas). Es público: el refresh token es la credencial, así el cliente no necesita un access token vigente para salir. Responde 200 aunque el token no exista o ya estuviera revocado.",
+        "description": "Revoca el refresh token enviado y cierra **solo esa sesión** (las de otros dispositivos siguen activas). Es público: el refresh token es la credencial, así el cliente no necesita un access token vigente para salir. Responde 200 aunque el token no exista o ya estuviera revocado. Si después se presenta ese token en `/api/auth/refresh`, recibe 401 sin afectar a las demás sesiones.",
         "requestBody": {
           "required": true,
           "content": {

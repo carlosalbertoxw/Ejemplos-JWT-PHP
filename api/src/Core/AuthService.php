@@ -52,9 +52,10 @@ final class AuthService
      * Renueva el par de tokens a partir de un refresh token válido.
      *
      * El token usado se revoca en el acto (rotación). Si llega un token que
-     * ya fue rotado/revocado, se asume robo (alguien lo usó dos veces) y se
-     * revocan TODOS los refresh tokens del usuario: tanto el atacante como
-     * el usuario legítimo pierden la sesión y deben volver a autenticarse.
+     * ya fue rotado, se asume robo (alguien lo usó dos veces) y se revocan
+     * TODOS los refresh tokens del usuario: tanto el atacante como el
+     * usuario legítimo pierden la sesión y deben volver a autenticarse.
+     * Un token cerrado con logout solo se rechaza (ver detectReuse).
      *
      * @return array{access_token: string, refresh_token: string, token_type: string, expires_in: int}|null
      */
@@ -80,6 +81,8 @@ final class AuthService
     /**
      * Revoca el refresh token para que no pueda volver a usarse (cierra solo
      * la sesión a la que pertenece). Revocarlo dos veces no tiene efecto.
+     * Si después alguien lo presenta en un refresh, solo recibe un 401: las
+     * sesiones de otros dispositivos siguen activas.
      */
     public function logout(string $refreshToken): void
     {
@@ -87,13 +90,19 @@ final class AuthService
     }
 
     /**
-     * Detección de reuso: si el token existe pero está revocado, alguien
-     * está reutilizando un token ya rotado — se revoca toda la familia.
+     * Detección de reuso: si el token existe y está revocado por cualquier
+     * motivo distinto del logout, alguien está reutilizando un token ya
+     * rotado — se revoca toda la familia. Un token cerrado con logout lo
+     * cerró su dueño a propósito: volver a presentarlo es un cliente
+     * desactualizado o un robo ya inútil, y no justifica cerrar las demás
+     * sesiones.
      */
     private function detectReuse(string $refreshToken): void
     {
         $stored = $this->refreshTokens->find($refreshToken);
-        if ($stored !== null && (int) $stored['revoked'] === 1) {
+        if ($stored !== null
+            && (int) $stored['revoked'] === 1
+            && $stored['revoked_reason'] !== RefreshTokenRepository::LOGOUT) {
             $this->refreshTokens->revokeAllForUser((int) $stored['user_id']);
             error_log(sprintf(
                 'Reuso de refresh token detectado (user_id=%d): se revocaron todas sus sesiones',

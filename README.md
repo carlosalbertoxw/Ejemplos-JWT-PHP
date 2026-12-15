@@ -19,9 +19,11 @@ El proyecto se divide en dos partes independientes:
 - **Refresh token** de larga vida (7 días) **con rotación y detección de
   reuso**: cada uso lo revoca y emite uno nuevo; si alguien reutiliza un token
   ya rotado (señal de robo), se revocan **todas** las sesiones del usuario.
-  Se almacena hasheado (SHA-256) en la base de datos.
+  Se almacena hasheado (SHA-256) en la base de datos, junto con el motivo de
+  su revocación (rotado, logout o reuso).
 - **Logout real**: revoca en el servidor el refresh token de esa sesión (las
-  de otros dispositivos siguen activas). Es público: el refresh token es la
+  de otros dispositivos siguen activas, aunque alguien vuelva a presentar el
+  token cerrado: solo recibe un `401`). Es público: el refresh token es la
   credencial, así que salir no requiere un access token vigente.
 - **Autorización por roles**: endpoint de creación de productos solo para `Admin`.
 - **Datos según nivel de acceso**: el catálogo público muestra los productos
@@ -34,7 +36,13 @@ El proyecto se divide en dos partes independientes:
   los fallos **por cuenta** (5 en 15 minutos, aunque el atacante cambie de
   IP) y **por IP** (20 en 15 minutos, contra el *password spraying*); el
   refresh, por IP. Al superarlos responde `429` con encabezado `Retry-After`
-  (configurable por variables de entorno).
+  (configurable por variables de entorno). Cada intento se reserva antes de
+  verificar la contraseña, así que ni una ráfaga de peticiones simultáneas
+  supera el límite.
+- **Errores sin pistas**: un access token ausente o inválido recibe siempre
+  el mismo `401`; el motivo exacto (firma, expiración, emisor…) solo queda en
+  el log. Ninguna respuesta se guarda en caché (`Cache-Control: no-store`),
+  porque las de login y refresh llevan tokens.
 - **Rotación atómica**: el refresh token se comprueba y revoca en una sola
   sentencia `UPDATE`, de modo que dos peticiones simultáneas con el mismo
   token no pueden obtener dos pares válidos.
@@ -42,7 +50,9 @@ El proyecto se divide en dos partes independientes:
   se genera una clave aleatoria y se guarda en `api/data/` (fuera de git);
   con `APP_ENV=production` la API no arranca sin ella.
 - **Renovación transparente en la web**: ante un `401`, el cliente HTTP renueva
-  el token y reintenta la petición sin que el usuario lo note.
+  el token y reintenta la petición sin que el usuario lo note. Si el refresh
+  token ya no sirve, la sesión se cierra y la web lleva al login; si la API
+  solo falló un momento (sin respuesta, `429` o `5xx`), la sesión se conserva.
 - **Webapp endurecida**: cookie de sesión `HttpOnly` + `SameSite=Lax`,
   regeneración del ID de sesión al iniciar sesión, tokens anti-CSRF en todos
   los formularios (el logout es un POST) y cabeceras de seguridad
@@ -117,10 +127,12 @@ probar todo el flujo:
 3. Pulsa **Authorize** (candado) y pega el token, sin el prefijo `Bearer`.
 4. Prueba los endpoints protegidos; con `user` verás el `403` del endpoint de rol Admin.
 
-> Swagger UI se carga desde CDN (unpkg) con la versión fijada y
-> **Subresource Integrity** (el navegador rechaza el archivo si el CDN lo
-> altera), por lo que la página de documentación requiere conexión a
-> internet; la API en sí no.
+> Los archivos de Swagger UI se copian de la imagen oficial
+> `swaggerapi/swagger-ui` al construir la imagen de la API
+> ([`api/Dockerfile`](api/Dockerfile)): se sirven desde la propia API, sin
+> CDN, y Dependabot propone las versiones nuevas igual que con la imagen de
+> PHP. Por eso `/docs` solo funciona con Docker; sin Docker, la especificación
+> sigue disponible en `/openapi.json`.
 
 ### Ejemplo con curl
 
@@ -188,16 +200,21 @@ webapp/
 │   ├── products.php      # Listado protegido
 │   ├── product-new.php   # Alta de producto (solo Admin)
 │   ├── profile.php       # Claims del token (/api/auth/me)
-│   └── logout.php
-└── src/
-    ├── Api/              # Cliente HTTP de la API
-    │   ├── ApiHttpClient.php     # Canal común: 401 → refresh → reintento
-    │   ├── HttpTransport.php     # Envío de la petición (interfaz)
-    │   ├── CurlTransport.php     # Implementación con cURL
-    │   ├── AuthApiClient.php
-    │   └── ProductsApiClient.php
-    └── Auth/TokenStore.php       # Tokens en la sesión PHP (nunca en el navegador)
-tests/                    # Pruebas de la web (con un transporte HTTP falso)
+│   ├── logout.php
+│   └── css/styles.css
+├── config/config.php     # URL de la API (variable API_URL)
+├── src/
+│   ├── bootstrap.php     # Sesión endurecida, CSRF y construcción de los clientes
+│   ├── Api/              # Cliente HTTP de la API
+│   │   ├── ApiHttpClient.php     # Canal común: 401 → refresh → reintento
+│   │   ├── ApiResponse.php       # Código de estado + cuerpo decodificado
+│   │   ├── HttpTransport.php     # Envío de la petición (interfaz)
+│   │   ├── CurlTransport.php     # Implementación con cURL
+│   │   ├── AuthApiClient.php
+│   │   └── ProductsApiClient.php
+│   ├── Auth/TokenStore.php       # Tokens en la sesión PHP (nunca en el navegador)
+│   └── View/layout.php           # Encabezado, navegación y cabeceras de seguridad
+└── tests/                # Pruebas de la web (con un transporte HTTP falso)
 ```
 
 La web es **PHP del lado del servidor**: los tokens se guardan en la sesión y
@@ -242,6 +259,25 @@ En CI (`.github/workflows/tests.yml`) corren además el análisis estático
 (php-cs-fixer con PER-CS, [`.php-cs-fixer.dist.php`](.php-cs-fixer.dist.php)),
 el análisis de seguridad con Semgrep y una prueba de humo contra el stack de
 Docker ([`scripts/smoke.sh`](scripts/smoke.sh)).
+
+PHPStan y php-cs-fixer son las únicas dependencias de Composer
+([`composer.json`](composer.json)) y solo sirven para desarrollo: la
+aplicación sigue sin dependencias. Semgrep se instala con pip desde
+[`.github/semgrep/requirements.txt`](.github/semgrep/requirements.txt), y las
+pruebas de la CI usan la versión de PHP del Dockerfile de la API. Dependabot
+mantiene al día las tres herramientas, igual que las imágenes de Docker.
+
+Dependabot propone cada semana las actualizaciones; las de parche y menores se
+fusionan solas cuando pasan los checks que exige `master` (pruebas, Semgrep y
+la prueba de humo con Docker), y un workflow diario borra sus ramas ya
+fusionadas.
+
+```bash
+# Análisis estático y estilo en local
+composer install
+vendor/bin/phpstan analyse
+vendor/bin/php-cs-fixer check --diff
+```
 
 ## Configuración
 

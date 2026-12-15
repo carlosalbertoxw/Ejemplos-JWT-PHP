@@ -7,9 +7,18 @@ namespace Api\Data;
  *
  * Nunca se guarda el token en claro: se guarda su hash SHA-256, de modo
  * que un vuelco de la base de datos no permita suplantar sesiones.
+ *
+ * Cada token revocado guarda el motivo (revoked_reason): ROTATED al canjearlo,
+ * LOGOUT al cerrar su sesión y REUSE cuando se revoca toda la familia tras
+ * detectar un reuso. Solo el reuso de un token que no se cerró con logout
+ * indica un posible robo.
  */
 final class RefreshTokenRepository
 {
+    public const ROTATED = 'rotated';
+    public const LOGOUT = 'logout';
+    public const REUSE = 'reuse';
+
     public function __construct(private readonly \PDO $pdo) {}
 
     /** Genera un refresh token aleatorio, lo persiste y lo devuelve en claro. */
@@ -35,10 +44,10 @@ final class RefreshTokenRepository
     public function consume(string $token): bool
     {
         $stmt = $this->pdo->prepare(
-            'UPDATE refresh_tokens SET revoked = 1
+            'UPDATE refresh_tokens SET revoked = 1, revoked_reason = ?
              WHERE token_hash = ? AND revoked = 0 AND expires_at > ?',
         );
-        $stmt->execute([$this->hash($token), time()]);
+        $stmt->execute([self::ROTATED, $this->hash($token), time()]);
         return $stmt->rowCount() === 1;
     }
 
@@ -55,22 +64,28 @@ final class RefreshTokenRepository
         return $row === false ? null : $row;
     }
 
-    /** Marca un token como revocado (logout o rotación). */
+    /**
+     * Logout: revoca el token si seguía activo. Un token ya revocado conserva
+     * su motivo, así un token rotado (posiblemente robado) no se "limpia"
+     * pasándolo por el logout.
+     */
     public function revoke(string $token): void
     {
         $stmt = $this->pdo->prepare(
-            'UPDATE refresh_tokens SET revoked = 1 WHERE token_hash = ?',
+            'UPDATE refresh_tokens SET revoked = 1, revoked_reason = ?
+             WHERE token_hash = ? AND revoked = 0',
         );
-        $stmt->execute([$this->hash($token)]);
+        $stmt->execute([self::LOGOUT, $this->hash($token)]);
     }
 
     /** Revoca TODOS los tokens de un usuario (reacción ante reuso detectado). */
     public function revokeAllForUser(int $userId): void
     {
         $stmt = $this->pdo->prepare(
-            'UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ?',
+            'UPDATE refresh_tokens SET revoked = 1, revoked_reason = ?
+             WHERE user_id = ? AND revoked = 0',
         );
-        $stmt->execute([$userId]);
+        $stmt->execute([self::REUSE, $userId]);
     }
 
     /**

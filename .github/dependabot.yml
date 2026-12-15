@@ -1,8 +1,19 @@
-# Propone actualizaciones de las imágenes base y de las GitHub Actions.
+# Propone actualizaciones de las imágenes base (incluida la de Swagger UI), de
+# las herramientas de desarrollo y de las GitHub Actions.
 version: 2
 updates:
   - package-ecosystem: docker
     directories: ["/api", "/webapp"]
+    schedule:
+      interval: weekly
+  # PHPStan y php-cs-fixer (composer.json solo tiene herramientas de desarrollo).
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+  # Semgrep del job "semgrep" de la CI.
+  - package-ecosystem: pip
+    directory: /.github/semgrep
     schedule:
       interval: weekly
   - package-ecosystem: github-actions

@@ -1,6 +1,7 @@
-# Análisis estático (https://phpstan.org). Se ejecuta en CI con el phar
-# oficial, sin Composer, para mantener el proyecto en "PHP puro":
-#   php phpstan.phar analyse
+# Análisis estático (https://phpstan.org). PHPStan se instala con Composer
+# solo como herramienta de desarrollo (la aplicación no usa Composer):
+#   composer install
+#   vendor/bin/phpstan analyse
 parameters:
     level: 8
     paths:

@@ -19,7 +19,7 @@ final class Database
      * base tiene una versión menor. Un cambio de esquema futuro sube este
      * valor y agrega su paso en initialize().
      */
-    private const SCHEMA_VERSION = 1;
+    private const SCHEMA_VERSION = 2;
 
     private \PDO $pdo;
 
@@ -110,7 +110,9 @@ final class Database
                 token_hash TEXT    NOT NULL UNIQUE,
                 user_id    INTEGER NOT NULL REFERENCES users(id),
                 expires_at INTEGER NOT NULL,
-                revoked    INTEGER NOT NULL DEFAULT 0
+                revoked    INTEGER NOT NULL DEFAULT 0,
+                -- Por qué se revocó: rotated, logout o reuse (ver RefreshTokenRepository).
+                revoked_reason TEXT
             );
 
             CREATE TABLE IF NOT EXISTS products (
@@ -133,17 +135,23 @@ final class Database
     }
 
     /**
-     * Ajusta bases creadas por versiones anteriores. La columna
-     * refresh_tokens.created_at nunca se leía y era NOT NULL sin valor por
-     * defecto: si siguiera existiendo, los INSERT actuales fallarían.
+     * Ajusta bases creadas por versiones anteriores:
+     *  - refresh_tokens.created_at nunca se leía y era NOT NULL sin valor por
+     *    defecto: si siguiera existiendo, los INSERT actuales fallarían;
+     *  - refresh_tokens.revoked_reason (versión 2) distingue los tokens
+     *    rotados de los cerrados con logout. Los revocados antes de existir
+     *    quedan sin motivo y se tratan como rotados.
      */
     private function migrate(): void
     {
         $stmt = $this->pdo->prepare('PRAGMA table_info(refresh_tokens)');
         $stmt->execute();
-        $columns = $stmt->fetchAll();
-        if (in_array('created_at', array_column($columns, 'name'), true)) {
+        $columns = array_column($stmt->fetchAll(), 'name');
+        if (in_array('created_at', $columns, true)) {
             $this->pdo->exec('ALTER TABLE refresh_tokens DROP COLUMN created_at');
+        }
+        if (!in_array('revoked_reason', $columns, true)) {
+            $this->pdo->exec('ALTER TABLE refresh_tokens ADD COLUMN revoked_reason TEXT');
         }
     }
 
